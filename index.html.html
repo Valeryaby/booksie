@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Narrator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #1a1208;
+    --paper: #f5f0e8;
+    --paper2: #ede7d9;
+    --amber: #c9820a;
+    --amber-light: #f0d080;
+    --muted: #7a6e5c;
+    --rule: #c8bfaa;
+    --danger: #b83232;
+    --success: #2e7d3a;
+    --serif: 'Playfair Display', Georgia, serif;
+    --mono: 'DM Mono', monospace;
+  }
+
+  body { background: var(--paper); color: var(--ink); font-family: var(--serif); min-height: 100vh; display: flex; flex-direction: column; }
+
+  header { border-bottom: 1px solid var(--rule); padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between; background: var(--paper); flex-shrink: 0; }
+  .logo { font-size: 1.35rem; font-style: italic; }
+  .logo span { font-style: normal; font-weight: 700; color: var(--amber); }
+  .badge { font-family: var(--mono); font-size: 0.68rem; background: #e8f5e9; color: var(--success); border: 1px solid #a5d6a7; border-radius: 3px; padding: 2px 8px; }
+
+  /* Info bar */
+  #api-banner {
+    background: var(--paper2);
+    border-bottom: 1px solid var(--rule);
+    padding: 0.6rem 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  #api-banner label { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+  #gcp-key-input {
+    font-family: var(--mono); font-size: 0.78rem;
+    padding: 4px 10px; border: 1px solid var(--rule); border-radius: 3px;
+    background: var(--paper); color: var(--ink); flex: 1; min-width: 180px; max-width: 320px;
+  }
+  #gcp-key-input:focus { outline: none; border-color: var(--amber); }
+  #btn-save-key {
+    font-family: var(--mono); font-size: 0.72rem; padding: 4px 12px;
+    border-radius: 3px; cursor: pointer; border: 1px solid var(--rule);
+    background: var(--ink); color: var(--paper); transition: background 0.15s; white-space: nowrap;
+  }
+  #btn-save-key:hover { background: var(--amber); border-color: var(--amber); }
+  #key-status { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+  #key-status.ok { color: #3a7d44; }
+  #key-status.err { color: var(--danger); }
+
+  #info-bar {
+    background: #f0f7ee;
+    border-bottom: 1px solid #c5ddc2;
+    padding: 0.6rem 2rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: #3a6e3e;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  /* Drop zone */
+  .file-zone {
+    border: 1.5px dashed var(--rule); border-radius: 4px; padding: 3.5rem 2rem;
+    text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s;
+    margin: 2rem; background: var(--paper2);
+  }
+  .file-zone:hover, .file-zone.drag { border-color: var(--amber); background: #f5efd0; }
+  .file-zone-title { font-size: 1.3rem; margin-bottom: 0.5rem; }
+  .file-zone-sub { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-bottom: 1.2rem; }
+  .btn-browse { cursor: pointer; background: var(--ink); color: var(--paper); padding: 0.5rem 1.5rem; border-radius: 3px; font-family: var(--mono); font-size: 0.8rem; display: inline-block; }
+  .btn-browse:hover { background: var(--amber); }
+
+  /* Layout */
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .sidebar { width: 260px; min-width: 200px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; overflow: hidden; background: var(--paper2); }
+  .sidebar-head { padding: 0.85rem 1rem; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; display: flex; align-items: center; justify-content: space-between; }
+  .sidebar-list { overflow-y: auto; flex: 1; }
+
+  .book-item { padding: 0.75rem 1rem; border-bottom: 1px solid var(--rule); cursor: pointer; transition: background 0.15s; display: flex; align-items: flex-start; gap: 0.6rem; }
+  .book-item:hover { background: #e8e0cc; }
+  .book-item.active { background: var(--amber-light); }
+  .book-icon { font-size: 1.1rem; line-height: 1; margin-top: 2px; flex-shrink: 0; }
+  .book-meta { min-width: 0; flex: 1; }
+  .book-name { font-size: 0.85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .book-ext { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+  .btn-remove { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; padding: 0; margin-left: auto; flex-shrink: 0; opacity: 0; }
+  .book-item:hover .btn-remove { opacity: 1; }
+
+  /* Reader */
+  .reader { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .reader-toolbar { border-bottom: 1px solid var(--rule); padding: 0.7rem 1.5rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--paper); flex-shrink: 0; }
+  .book-title-display { font-style: italic; font-size: 1rem; flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctrl-group { display: flex; align-items: center; gap: 0.5rem; }
+  label.ctrl-label { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
+  select.ctrl-select { font-family: var(--mono); font-size: 0.75rem; background: var(--paper2); border: 1px solid var(--rule); border-radius: 3px; padding: 3px 6px; color: var(--ink); cursor: pointer; max-width: 200px; }
+  input[type=range].ctrl-range { -webkit-appearance: none; width: 80px; height: 4px; background: var(--rule); border-radius: 2px; cursor: pointer; }
+  input[type=range].ctrl-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); }
+  .val-display { font-family: var(--mono); font-size: 0.72rem; color: var(--ink); min-width: 3ch; }
+
+  /* Text */
+  .text-area { flex: 1; overflow-y: auto; padding: 2.5rem 3rem; line-height: 1.9; font-size: 1.15rem; }
+  .text-content { max-width: 680px; margin: 0 auto; white-space: pre-wrap; word-break: break-word; }
+  .text-content .chunk { border-radius: 3px; padding: 1px 3px; transition: background 0.2s; }
+  .text-content .chunk.active { background: var(--amber-light); }
+  .text-content .chunk.played { background: #e4ddc8; }
+
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--muted); gap: 1rem; font-style: italic; }
+  .empty-state .big { font-size: 3rem; }
+
+  /* Player */
+  .player-bar { border-top: 1px solid var(--rule); background: var(--paper); padding: 0.9rem 1.5rem; display: flex; align-items: center; gap: 1rem; flex-shrink: 0; flex-wrap: wrap; }
+  .btn-play { width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: var(--paper); border: none; cursor: pointer; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; transition: background 0.15s, transform 0.1s; flex-shrink: 0; }
+  .btn-play:hover:not(:disabled) { background: var(--amber); transform: scale(1.05); }
+  .btn-play:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-ctrl { width: 34px; height: 34px; border-radius: 50%; background: none; border: 1.5px solid var(--rule); color: var(--muted); cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s, color 0.15s; flex-shrink: 0; }
+  .btn-ctrl:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+  .btn-ctrl:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .progress-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  .progress-track { height: 4px; background: var(--rule); border-radius: 2px; cursor: pointer; }
+  .progress-fill { height: 100%; background: var(--amber); border-radius: 2px; transition: width 0.3s; }
+  .progress-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.65rem; color: var(--muted); }
+
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .status-dot.loading { background: #e6a817; animation: blink 0.7s infinite; }
+  .status-dot.playing { background: #4caf50; animation: pulse 1.2s infinite; }
+  .status-dot.error { background: var(--danger); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.15} }
+
+  /* Chapter navigation panel */
+  #chapters-panel {
+    width: 220px;
+    min-width: 180px;
+    border-left: 1px solid var(--rule);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--paper2);
+    flex-shrink: 0;
+  }
+  #chapters-panel.open { display: flex; }
+  .chapters-head {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .chapter-list { overflow-y: auto; flex: 1; }
+  .chapter-item {
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--rule);
+    cursor: pointer;
+    font-size: 0.82rem;
+    transition: background 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .chapter-item:hover { background: #e8e0cc; }
+  .chapter-item.active { background: var(--amber-light); font-weight: 700; }
+  .chapter-item .ch-num { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); flex-shrink: 0; }
+  .chapter-item .ch-cached { font-size: 0.6rem; color: var(--success); margin-left: auto; flex-shrink: 0; }
+
+  /* Cache indicator on chunks */
+  .chunk.cached { border-left: 2px solid #a5d6a7; padding-left: 4px; }
+
+  /* Cache stats bar */
+  #cache-bar {
+    padding: 0.35rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+    display: none;
+    align-items: center;
+    gap: 1rem;
+  }
+  #cache-bar.visible { display: flex; }
+  #cache-bar .cache-fill { color: #3a7d44; }
+  .btn-cache-action {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1px 8px;
+    cursor: pointer;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .btn-cache-action:hover { color: var(--amber); border-color: var(--amber); }
+  .btn-clear-cache {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1px 8px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .btn-clear-cache:hover { color: var(--danger); border-color: var(--danger); }
+
+  .scroll-fab {
+    position: fixed;
+    left: 290px;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    border-radius: 20px;
+    padding: 8px 16px 8px 12px;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+    transition: background 0.15s;
+    z-index: 200;
+    pointer-events: all;
+  }
+  .scroll-fab:hover { background: var(--amber); }
+  .scroll-fab.visible { display: inline-flex; }
+  #btn-scroll-end { bottom: 5.5rem; }
+  #btn-scroll-top { bottom: 9rem; }
+
+#toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--ink); color: var(--paper); font-family: var(--mono); font-size: 0.78rem; padding: 0.6rem 1.2rem; border-radius: 4px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999; max-width: 340px; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--danger); }
+
+  .hidden { display: none !important; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">the <span>Narrator</span></div>
+  <div class="badge">Google Cloud TTS · Chirp HD</div>
+</header>
+
+<div id="api-banner">
+  <label for="gcp-key-input">Google API Key</label>
+  <input type="password" id="gcp-key-input" placeholder="AIza..." autocomplete="off" spellcheck="false">
+  <button id="btn-save-key">Сохранить</button>
+  <span id="key-status"></span>
+  <a href="https://console.cloud.google.com/apis/credentials" target="_blank" style="font-size:0.68rem;color:var(--amber);margin-left:auto;">Получить ключ ↗</a>
+</div>
+<div id="info-bar">
+  Google Cloud Text-to-Speech · Chirp HD &amp; WaveNet · Введите API-ключ выше
+</div>
+
+<div class="file-zone" id="file-zone-main">
+  <div class="file-zone-title">Перетащите книгу сюда</div>
+  <div class="file-zone-sub">.txt · .md · .html · .pdf</div>
+  <label class="btn-browse">
+    Открыть файл <input type="file" id="file-input" multiple accept=".txt,.md,.html,.htm,.pdf" style="display:none;">
+  </label>
+</div>
+
+<div class="main hidden" id="main-ui">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <span>Библиотека</span>
+      <label style="cursor:pointer;color:var(--amber);font-size:0.75rem;" title="Добавить файлы">
+        + Добавить <input type="file" id="file-input-sidebar" multiple accept=".txt,.md,.html,.htm,.pdf" style="display:none;">
+      </label>
+    </div>
+    <div class="sidebar-list" id="book-list"></div>
+  </aside>
+
+  <div class="reader">
+    <div class="reader-toolbar">
+      <div class="book-title-display" id="book-title-display">Выберите книгу</div>
+
+      <div class="ctrl-group">
+        <label class="ctrl-label">Голос</label>
+        <select class="ctrl-select" id="voice-select">
+          <optgroup label="Русский · Chirp HD (лучшие)">
+            <option value="ru-RU|ru-RU-Chirp3-HD-Aoede|FEMALE" selected>Aoede — Chirp HD (жен.)</option>
+            <option value="ru-RU|ru-RU-Chirp3-HD-Charon|MALE">Charon — Chirp HD (муж.)</option>
+            <option value="ru-RU|ru-RU-Chirp3-HD-Fenrir|MALE">Fenrir — Chirp HD (муж.)</option>
+            <option value="ru-RU|ru-RU-Chirp3-HD-Kore|FEMALE">Kore — Chirp HD (жен.)</option>
+            <option value="ru-RU|ru-RU-Chirp3-HD-Puck|MALE">Puck — Chirp HD (муж.)</option>
+          </optgroup>
+          <optgroup label="Русский · WaveNet">
+            <option value="ru-RU|ru-RU-Wavenet-A|FEMALE">Анна — WaveNet (жен.)</option>
+            <option value="ru-RU|ru-RU-Wavenet-B|MALE">Борис — WaveNet (муж.)</option>
+            <option value="ru-RU|ru-RU-Wavenet-C|MALE">Виктор — WaveNet (муж.)</option>
+            <option value="ru-RU|ru-RU-Wavenet-D|FEMALE">Дарья — WaveNet (жен.)</option>
+          </optgroup>
+          <optgroup label="English · Chirp HD">
+            <option value="en-US|en-US-Chirp3-HD-Aoede|FEMALE">Aoede US — Chirp HD</option>
+            <option value="en-US|en-US-Chirp3-HD-Charon|MALE">Charon US — Chirp HD</option>
+            <option value="en-US|en-US-Chirp3-HD-Puck|MALE">Puck US — Chirp HD</option>
+            <option value="en-GB|en-GB-Chirp3-HD-Aoede|FEMALE">Aoede GB — Chirp HD</option>
+          </optgroup>
+          <optgroup label="Deutsch · WaveNet">
+            <option value="de-DE|de-DE-Wavenet-A|FEMALE">Anna — WaveNet</option>
+            <option value="de-DE|de-DE-Wavenet-B|MALE">Bernd — WaveNet</option>
+          </optgroup>
+          <optgroup label="Français · WaveNet">
+            <option value="fr-FR|fr-FR-Wavenet-A|FEMALE">Alice — WaveNet</option>
+            <option value="fr-FR|fr-FR-Wavenet-B|MALE">Bernard — WaveNet</option>
+          </optgroup>
+          <optgroup label="Polski · WaveNet">
+            <option value="pl-PL|pl-PL-Wavenet-A|FEMALE">Zofia — WaveNet</option>
+            <option value="pl-PL|pl-PL-Wavenet-B|MALE">Marek — WaveNet</option>
+          </optgroup>
+          <optgroup label="Українська · WaveNet">
+            <option value="uk-UA|uk-UA-Wavenet-A|FEMALE">Поліна — WaveNet</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="ctrl-label">Скорость</label>
+        <input type="range" class="ctrl-range" id="rate-range" min="-50" max="100" step="5" value="0">
+        <span class="val-display" id="rate-val">+0%</span>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="ctrl-label">Тон</label>
+        <input type="range" class="ctrl-range" id="pitch-range" min="-20" max="20" step="2" value="0">
+        <span class="val-display" id="pitch-val">+0Hz</span>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="ctrl-label">Главы</label>
+        <button id="btn-chapters" class="btn-small outline" style="padding:4px 10px;font-size:0.72rem;" title="Показать главы">≡ Главы</button>
+      </div>
+      <div class="ctrl-group">
+        <label class="ctrl-label">Абзацы</label>
+        <select class="ctrl-select" id="chunk-select">
+          <option value="sentence">По предложению</option>
+          <option value="paragraph" selected>По абзацу</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="cache-bar">
+      <span>💾 Кэш:</span>
+      <span class="cache-fill" id="cache-count">0 фрагм.</span>
+      <span id="cache-size"></span>
+      <button class="btn-cache-action" id="btn-download-cache" title="Скачать кэш книги как файл">⬇ Скачать</button>
+      <label class="btn-cache-action" id="btn-upload-cache-label" title="Загрузить ранее сохранённый кэш">⬆ Загрузить<input type="file" id="btn-upload-cache" accept=".narrCache" style="display:none;"></label>
+      <button class="btn-clear-cache" id="btn-clear-cache">Очистить</button>
+    </div>
+    <div class="text-area" id="text-area">
+      <div class="empty-state" id="empty-state">
+        <div class="big">📖</div>
+        <div>Выберите книгу из библиотеки</div>
+      </div>
+      <div class="text-content hidden" id="text-content"></div>
+    </div>
+
+    <div class="player-bar">
+      <div class="status-dot" id="status-dot"></div>
+      <button class="btn-ctrl" id="btn-rewind" title="В начало" disabled>⏮</button>
+      <button class="btn-ctrl" id="btn-prev" title="Назад" disabled>⏪</button>
+      <button class="btn-play" id="btn-play" disabled>▶</button>
+      <button class="btn-ctrl" id="btn-next" title="Вперёд" disabled>⏩</button>
+      <button class="btn-ctrl" id="btn-stop" title="Стоп" disabled>■</button>
+      <div class="progress-wrap">
+        <div class="progress-track" id="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <div class="progress-labels">
+          <span id="pos-label">–</span>
+          <span id="total-label">–</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chapters panel (right side) -->
+  <div id="chapters-panel">
+    <div class="chapters-head">
+      <span>Главы</span>
+      <button id="btn-chapters-close" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:1rem;">✕</button>
+    </div>
+    <div class="chapter-list" id="chapter-list"></div>
+  </div>
+</div>
+
+<button id="btn-scroll-end" class="scroll-fab" title="В конец">↓ В конец</button>
+<button id="btn-scroll-top" class="scroll-fab" title="В начало">↑ В начало</button>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let gcpApiKey = localStorage.getItem('gcp_tts_key') || '';
+
+let books = [];
+let activeBookIdx = null;
+let chunks = [];       // flat array of {text, el, audio, fetching, chapterIdx}
+let chapters = [];     // [{title, startChunk, endChunk}]
+let currentChunk = 0;
+let playing = false;
+let currentAudio = null;
+const PREFETCH = 2;
+
+/* ══════════════════════════════════════════
+   IndexedDB Audio Cache
+   Key: "bookname::chunkIndex::voiceName"
+   Value: Blob (MP3)
+══════════════════════════════════════════ */
+let db = null;
+const DB_NAME = 'narrator-cache', DB_STORE = 'audio', DB_VER = 1;
+
+function openDB() {
+  return new Promise((res, rej) => {
+    if (db) { res(db); return; }
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(DB_STORE);
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = e => rej(e.target.error);
+  });
+}
+
+function cacheKey(chunkIdx) {
+  const bookName = activeBookIdx !== null ? books[activeBookIdx].name : 'unknown';
+  const voice = ($('voice-select') || {}).value || 'default';
+  return bookName + '::' + chunkIdx + '::' + voice;
+}
+
+async function cacheGet(chunkIdx) {
+  try {
+    const d = await openDB();
+    return await new Promise((res, rej) => {
+      const tx = d.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).get(cacheKey(chunkIdx));
+      req.onsuccess = () => res(req.result || null);
+      req.onerror = () => res(null);
+    });
+  } catch { return null; }
+}
+
+async function cachePut(chunkIdx, blob) {
+  try {
+    const d = await openDB();
+    await new Promise((res, rej) => {
+      const tx = d.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(blob, cacheKey(chunkIdx));
+      tx.oncomplete = res; tx.onerror = rej;
+    });
+  } catch(e) { console.warn('Cache write failed:', e); }
+}
+
+async function cacheDeleteBook(bookName) {
+  try {
+    const d = await openDB();
+    await new Promise((res, rej) => {
+      const tx = d.transaction(DB_STORE, 'readwrite');
+      const store = tx.objectStore(DB_STORE);
+      const req = store.getAllKeys();
+      req.onsuccess = () => {
+        req.result.filter(k => k.startsWith(bookName + '::')).forEach(k => store.delete(k));
+        tx.oncomplete = res;
+      };
+      req.onerror = rej;
+    });
+  } catch(e) {}
+}
+
+async function cacheStats() {
+  try {
+    const d = await openDB();
+    return await new Promise((res) => {
+      const tx = d.transaction(DB_STORE, 'readonly');
+      const store = tx.objectStore(DB_STORE);
+      const bookName = activeBookIdx !== null ? books[activeBookIdx].name : '';
+      const keysReq = store.getAllKeys();
+      keysReq.onsuccess = () => {
+        const keys = keysReq.result.filter(k => k.startsWith(bookName + '::'));
+        if (!keys.length) { res({count: 0, size: 0}); return; }
+        let size = 0, done = 0;
+        keys.forEach(k => {
+          store.get(k).onsuccess = e => {
+            if (e.target.result) size += e.target.result.size || 0;
+            if (++done === keys.length) res({count: keys.length, size});
+          };
+        });
+      };
+      keysReq.onerror = () => res({count: 0, size: 0});
+    });
+  } catch { return {count: 0, size: 0}; }
+}
+
+async function updateCacheBar() {
+  const stats = await cacheStats();
+  if (stats.count > 0) {
+    $('cache-bar').classList.add('visible');
+    $('cache-count').textContent = stats.count + ' / ' + chunks.length + ' фрагм.';
+    const mb = (stats.size / 1048576).toFixed(1);
+    $('cache-size').textContent = '(' + mb + ' MB)';
+  } else {
+    $('cache-bar').classList.remove('visible');
+  }
+}
+
+$('btn-clear-cache') && document.getElementById('btn-clear-cache').addEventListener('click', async () => {
+  if (!confirm('Очистить кэш аудио для этой книги?')) return;
+  const bookName = activeBookIdx !== null ? books[activeBookIdx].name : '';
+  await cacheDeleteBook(bookName);
+  chunks.forEach(c => { c.audio = null; c.fetching = false; c.el.classList.remove('cached'); });
+  await updateCacheBar();
+  toast('Кэш очищен');
+});
+
+/* ══════════════════════════════════════════
+   Download cache — pack all cached blobs
+   into a single JSON file (.narrCache)
+══════════════════════════════════════════ */
+document.getElementById('btn-download-cache').addEventListener('click', async () => {
+  if (activeBookIdx === null) return;
+  const bookName = books[activeBookIdx].name;
+  const voice = $('voice-select').value;
+  const d = await openDB().catch(() => null);
+  if (!d) { toast('IndexedDB недоступен', true); return; }
+
+  const prefix = bookName + '::';
+  const keys = await new Promise(res => {
+    const req = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAllKeys();
+    req.onsuccess = () => res(req.result.filter(k => k.startsWith(prefix)));
+    req.onerror = () => res([]);
+  });
+
+  if (!keys.length) { toast('Нет кэша для скачивания', true); return; }
+  toast('Упаковка ' + keys.length + ' фрагментов…');
+
+  const entries = [];
+  for (const key of keys) {
+    const blob = await new Promise(res => {
+      const req = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
+    });
+    if (!blob) continue;
+    const b64 = await new Promise(res => {
+      const reader = new FileReader();
+      reader.onload = () => res(reader.result.split(',')[1]);
+      reader.readAsDataURL(blob);
+    });
+    entries.push({ key, b64 });
+  }
+
+  const payload = JSON.stringify({ bookName, voice, entries });
+  const outBlob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(outBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = bookName.replace(/\.[^.]+$/, '') + '.narrCache';
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Кэш скачан: ' + entries.length + ' фрагм.');
+});
+
+/* ══════════════════════════════════════════
+   Upload cache — restore from .narrCache
+══════════════════════════════════════════ */
+document.getElementById('btn-upload-cache').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+
+  let payload;
+  try {
+    const text = await file.text();
+    payload = JSON.parse(text);
+  } catch { toast('Неверный формат файла', true); return; }
+
+  const { bookName, voice, entries } = payload;
+  if (!entries || !Array.isArray(entries)) { toast('Неверный формат файла', true); return; }
+
+  toast('Загрузка ' + entries.length + ' фрагментов…');
+  const d = await openDB().catch(() => null);
+  if (!d) { toast('IndexedDB недоступен', true); return; }
+
+  let saved = 0;
+  for (const { key, b64 } of entries) {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'audio/mpeg' });
+    await new Promise((res, rej) => {
+      const tx = d.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(blob, key);
+      tx.oncomplete = res; tx.onerror = rej;
+    }).catch(() => {});
+    saved++;
+  }
+
+  toast('Загружено ' + saved + ' фрагментов. Перезагрузка книги…');
+
+  // If this book is currently open, restore audio objects
+  if (activeBookIdx !== null && books[activeBookIdx].name === bookName) {
+    await restoreCacheForBook();
+  }
+});
+
+/* ══════════════════════════════════════════
+   Chapter Detection
+══════════════════════════════════════════ */
+function detectChapters(text) {
+  const lines = text.split('\n');
+  const chapterRx = /^\s*(глава|chapter|часть|part|том|book|раздел|section|epilogue|prologue|эпилог|пролог|введение|introduction|afterword|послесловие)[\s\d\.\.\-:IVXLC]*/i;
+  const numberedRx = /^\s*(\d{1,3}[.:]\s+\S|[IVXLC]{1,6}[.:]\s+\S)/;
+  const shortCapsRx = /^\s*[А-ЯA-Z][А-ЯA-Z\s]{2,40}$/;
+
+  const found = [];
+  let charPos = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.length === 0) { charPos += lines[i].length + 1; continue; }
+    if (chapterRx.test(line) || numberedRx.test(line) || (shortCapsRx.test(line) && line.length < 60)) {
+      found.push({ title: line, charPos });
+    }
+    charPos += lines[i].length + 1;
+  }
+  return found;
+}
+
+function buildChapters(rawChunks, bookText) {
+  const detected = detectChapters(bookText);
+  if (detected.length < 2) return []; // not enough structure
+
+  // Map each detected heading to the nearest chunk index
+  const result = [];
+  let chunkIdx = 0;
+  detected.forEach((ch, i) => {
+    // Find first chunk that starts at or after this chapter's char position
+    while (chunkIdx < rawChunks.length - 1 &&
+           bookText.indexOf(rawChunks[chunkIdx]) < ch.charPos) chunkIdx++;
+    result.push({ title: ch.title, startChunk: chunkIdx });
+  });
+
+  // Fill endChunk
+  result.forEach((ch, i) => {
+    ch.endChunk = i + 1 < result.length ? result[i + 1].startChunk - 1 : rawChunks.length - 1;
+  });
+  return result;
+}
+
+function renderChapters() {
+  const list = $('chapter-list');
+  list.innerHTML = '';
+  if (!chapters.length) {
+    list.innerHTML = '<div style="padding:1rem;font-family:var(--mono);font-size:0.72rem;color:var(--muted);">Главы не найдены</div>';
+    return;
+  }
+  chapters.forEach((ch, i) => {
+    const item = document.createElement('div');
+    item.className = 'chapter-item';
+    item.dataset.i = i;
+    const cachedCount = chunks.slice(ch.startChunk, ch.endChunk + 1).filter(c => c.audio).length;
+    const total = ch.endChunk - ch.startChunk + 1;
+    item.innerHTML =
+      '<span class="ch-num">' + (i + 1) + '</span>' +
+      '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + ch.title + '">' + ch.title + '</span>' +
+      (cachedCount > 0 ? '<span class="ch-cached">💾 ' + cachedCount + '/' + total + '</span>' : '');
+    item.addEventListener('click', () => {
+      const was = playing; stopAll();
+      currentChunk = ch.startChunk;
+      updateProgress();
+      highlightChunk(currentChunk);
+      updateActiveChapter();
+      if (was) { playing = true; $('btn-play').textContent = '⏸'; playFrom(currentChunk); }
+    });
+    list.appendChild(item);
+  });
+}
+
+function updateActiveChapter() {
+  document.querySelectorAll('.chapter-item').forEach(el => {
+    const i = parseInt(el.dataset.i);
+    const ch = chapters[i];
+    el.classList.toggle('active', ch && currentChunk >= ch.startChunk && currentChunk <= ch.endChunk);
+  });
+}
+
+document.getElementById('btn-chapters').addEventListener('click', () => {
+  $('chapters-panel').classList.toggle('open');
+});
+document.getElementById('btn-chapters-close').addEventListener('click', () => {
+  $('chapters-panel').classList.remove('open');
+});
+
+/* ── Toast ── */
+let toastTimer;
+function toast(msg, isErr = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = '', 4000);
+}
+
+/* ── Controls display ── */
+$('rate-range').addEventListener('input', e => {
+  const v = parseInt(e.target.value);
+  $('rate-val').textContent = (v >= 0 ? '+' : '') + v + '%';
+  invalidateCache();
+});
+$('pitch-range').addEventListener('input', e => {
+  const v = parseInt(e.target.value);
+  $('pitch-val').textContent = (v >= 0 ? '+' : '') + v + 'Hz';
+  invalidateCache();
+});
+
+/* ── File reading ── */
+async function readFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'pdf') {
+    return await extractPdfText(file);
+  }
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    if (ext === 'html' || ext === 'htm') {
+      r.onload = e => { const d = document.createElement('div'); d.innerHTML = e.target.result; res(d.innerText); };
+      r.readAsText(file);
+    } else {
+      r.onload = e => res(e.target.result);
+      r.onerror = rej;
+      r.readAsText(file, 'UTF-8');
+    }
+  });
+}
+
+async function extractPdfText(file) {
+  const lib = await getPdfjsLib();
+  const arrayBuffer = await file.arrayBuffer();
+  // disableWorker avoids CORS issues when opening as a local file
+  const loadingTask = lib.getDocument({ data: new Uint8Array(arrayBuffer), disableWorker: true });
+  const pdf = await loadingTask.promise;
+  const parts = [];
+
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    let lastY = null;
+    let line = [];
+    const lines = [];
+    for (const item of tc.items) {
+      if (!item || item.str === undefined) continue;
+      const y = Math.round(item.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 3) {
+        if (line.length) lines.push(line.join(''));
+        line = [];
+      }
+      if (item.str.trim()) line.push(item.str);
+      lastY = y;
+    }
+    if (line.length) lines.push(line.join(''));
+    if (lines.length) parts.push(lines.join('\n'));
+  }
+
+  const text = parts.join('\n\n').trim();
+  if (!text) throw new Error('PDF не содержит извлекаемого текста (возможно, это скан).');
+  return text;
+}
+
+let _pdfjsLib = null;
+function getPdfjsLib() {
+  if (_pdfjsLib) return Promise.resolve(_pdfjsLib);
+  return new Promise((resolve, reject) => {
+    // Use legacy build which exposes pdfjsLib as a global and supports disableWorker
+    const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    if (window.pdfjsLib) { _pdfjsLib = window.pdfjsLib; resolve(_pdfjsLib); return; }
+    const s = document.createElement('script');
+    s.src = PDFJS_URL;
+    s.onload = () => {
+      // Give the script a tick to register the global
+      setTimeout(() => {
+        if (window.pdfjsLib) {
+          _pdfjsLib = window.pdfjsLib;
+          resolve(_pdfjsLib);
+        } else {
+          reject(new Error('PDF.js не загрузился. Проверьте интернет-соединение.'));
+        }
+      }, 50);
+    };
+    s.onerror = () => reject(new Error('Не удалось загрузить PDF.js с CDN.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function addFiles(files) {
+  for (const file of files) {
+    if (books.find(b => b.name === file.name)) continue;
+    const isPdf = file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf) toast('Загрузка PDF: ' + file.name + ' …');
+    try {
+      const text = await readFile(file);
+      books.push({ name: file.name, text });
+    } catch (e) {
+      toast('Ошибка: ' + e.message, true);
+      continue;
+    }
+  }
+  if (!books.length) return;
+  renderLibrary();
+  $('file-zone-main').classList.add('hidden');
+  $('main-ui').classList.remove('hidden');
+  if (activeBookIdx === null && books.length > 0) loadBook(0);
+}
+
+$('file-input').addEventListener('change', e => addFiles([...e.target.files]));
+$('file-input-sidebar').addEventListener('change', e => addFiles([...e.target.files]));
+
+const fz = $('file-zone-main');
+fz.addEventListener('dragover', e => { e.preventDefault(); fz.classList.add('drag'); });
+fz.addEventListener('dragleave', () => fz.classList.remove('drag'));
+fz.addEventListener('drop', e => { e.preventDefault(); fz.classList.remove('drag'); addFiles([...e.dataTransfer.files]); });
+document.body.addEventListener('dragover', e => e.preventDefault());
+document.body.addEventListener('drop', e => { e.preventDefault(); if (!$('file-zone-main').classList.contains('hidden') || $('main-ui').classList.contains('hidden')) { fz.classList.add('drag'); setTimeout(() => fz.classList.remove('drag'), 200); } addFiles([...e.dataTransfer.files]); });
+
+/* ── Library ── */
+function renderLibrary() {
+  const list = $('book-list');
+  list.innerHTML = '';
+  books.forEach((b, i) => {
+    const ext = b.name.split('.').pop();
+    const icon = ext === 'pdf' ? '📕' : ext === 'md' ? '📝' : (ext === 'html' || ext === 'htm') ? '🌐' : '📄';
+    const item = document.createElement('div');
+    item.className = 'book-item' + (activeBookIdx === i ? ' active' : '');
+    item.innerHTML = `<div class="book-icon">${icon}</div><div class="book-meta"><div class="book-name">${b.name}</div><div class="book-ext">.${ext}</div></div><button class="btn-remove" title="Удалить">✕</button>`;
+    item.addEventListener('click', e => {
+      if (e.target.classList.contains('btn-remove')) {
+        stopAll();
+        books.splice(i, 1);
+        if (activeBookIdx === i) { activeBookIdx = null; clearReader(); }
+        else if (activeBookIdx > i) activeBookIdx--;
+        renderLibrary();
+        if (!books.length) { $('main-ui').classList.add('hidden'); $('file-zone-main').classList.remove('hidden'); }
+        return;
+      }
+      loadBook(i);
+    });
+    list.appendChild(item);
+  });
+}
+
+/* ── Chunking ── */
+function splitChunks(text, mode) {
+  if (mode === 'sentence') {
+    // Handle both Latin and Cyrillic sentence endings
+    const matches = text.match(/[^.!?…\n]+[.!?…]+[»"']?\s*|\n+|[^.!?…\n]+$/g);
+    return (matches || [text]).map(s => s.trim()).filter(s => s.length > 3);
+  }
+  return text.split(/\n\s*\n+/).map(p => p.trim()).filter(p => p.length > 3);
+}
+
+function loadBook(i) {
+  stopAll();
+  activeBookIdx = i;
+  renderLibrary();
+  $('book-title-display').textContent = books[i].name;
+  $('empty-state').classList.add('hidden');
+  $('text-content').classList.remove('hidden');
+  rebuildChunks();
+  enableControls(true);
+  document.getElementById('btn-scroll-end').classList.add('visible');
+  $('text-area').scrollTop = 0;
+}
+
+function rebuildChunks() {
+  if (activeBookIdx === null) return;
+  const bookText = books[activeBookIdx].text;
+  const raw = splitChunks(bookText, $('chunk-select').value);
+  const container = $('text-content');
+  container.innerHTML = '';
+  chunks = raw.map((t, i) => {
+    const span = document.createElement('span');
+    span.className = 'chunk';
+    span.dataset.i = i;
+    span.textContent = t;
+    container.appendChild(span);
+    container.appendChild(document.createTextNode(' '));
+    return { text: t, el: span, audio: null, fetching: false };
+  });
+
+  // Build chapters
+  chapters = buildChapters(raw, bookText);
+  renderChapters();
+
+  currentChunk = 0;
+  updateProgress();
+  $('total-label').textContent = chunks.length + ' фрагм.' + (chapters.length ? ' · ' + chapters.length + ' гл.' : '');
+
+  // Restore cached audio from IndexedDB
+  restoreCacheForBook();
+}
+
+async function restoreCacheForBook() {
+  const d = await openDB().catch(() => null);
+  if (!d) return;
+  const bookName = activeBookIdx !== null ? books[activeBookIdx].name : '';
+  const voice = $('voice-select').value;
+  const prefix = bookName + '::';
+  const keys = await new Promise(res => {
+    const req = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAllKeys();
+    req.onsuccess = () => res(req.result.filter(k => k.startsWith(prefix) && k.endsWith('::' + voice)));
+    req.onerror = () => res([]);
+  });
+  for (const key of keys) {
+    const idx = parseInt(key.split('::')[1]);
+    if (!isNaN(idx) && chunks[idx] && !chunks[idx].audio) {
+      const blob = await new Promise(res => {
+        const req = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => res(null);
+      });
+      if (blob) {
+        chunks[idx].audio = new Audio(URL.createObjectURL(blob));
+        chunks[idx].el.classList.add('cached');
+      }
+    }
+  }
+  await updateCacheBar();
+  renderChapters(); // refresh cached counts
+}
+
+$('chunk-select').addEventListener('change', () => { stopAll(); rebuildChunks(); });
+
+function clearReader() {
+  $('empty-state').classList.remove('hidden');
+  $('text-content').classList.add('hidden');
+  document.getElementById('btn-scroll-end').classList.remove('visible');
+  document.getElementById('btn-scroll-top').classList.remove('visible');
+  $('book-title-display').textContent = 'Выберите книгу';
+  enableControls(false);
+  chunks = []; currentChunk = 0;
+  $('progress-fill').style.width = '0%';
+  $('pos-label').textContent = '–';
+  $('total-label').textContent = '–';
+  setDot('');
+}
+
+function enableControls(on) {
+  ['btn-play','btn-stop','btn-rewind','btn-prev','btn-next'].forEach(id => $(id).disabled = !on);
+}
+
+function updateProgress() {
+  const pct = chunks.length ? (currentChunk / chunks.length * 100) : 0;
+  $('progress-fill').style.width = pct.toFixed(1) + '%';
+  $('pos-label').textContent = (currentChunk + 1) + ' / ' + chunks.length;
+}
+
+function highlightChunk(i) {
+  chunks.forEach((c, idx) => {
+    c.el.className = 'chunk' + (idx < i ? ' played' : idx === i ? ' active' : '');
+  });
+  if (chunks[i]) chunks[i].el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function clearHighlights() { chunks.forEach(c => c.el.className = 'chunk'); }
+function setDot(state) { $('status-dot').className = 'status-dot' + (state ? ' ' + state : ''); }
+
+/* ── Edge TTS fetch via free relay ── */
+async function fetchAudio(text) {
+  if (!gcpApiKey) {
+    toast('Введите Google API-ключ и нажмите Сохранить', true);
+    throw new Error('Нет API-ключа');
+  }
+
+  const voiceVal = $('voice-select').value;        // e.g. "ru-RU|ru-RU-Journey-D|MALE"
+  const [langCode, voiceName, ssmlGender] = voiceVal.split('|');
+  const speakingRate = 1 + parseInt($('rate-range').value) / 100;
+  const pitch = parseInt($('pitch-range').value) * 2;
+
+  const body = JSON.stringify({
+    input: { text },
+    voice: { languageCode: langCode, name: voiceName, ssmlGender },
+    audioConfig: {
+      audioEncoding: 'MP3',
+      speakingRate: Math.max(0.25, Math.min(4.0, speakingRate)),
+      pitch: Math.max(-20, Math.min(20, pitch))
+    }
+  });
+
+  const res = await fetch(
+    'https://texttospeech.googleapis.com/v1/text:synthesize?key=' + gcpApiKey,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }
+  );
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const msg = err?.error?.message || ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+
+  const data = await res.json();
+  // Response is base64-encoded MP3
+  const binary = atob(data.audioContent);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const blob = new Blob([bytes], { type: 'audio/mpeg' });
+  return blob;
+}
+
+async function fetchAudioCached(chunkIdx) {
+  // 1. Try in-memory
+  if (chunks[chunkIdx] && chunks[chunkIdx].audio) return chunks[chunkIdx].audio;
+
+  // 2. Try IndexedDB
+  const cached = await cacheGet(chunkIdx);
+  if (cached) {
+    const audio = new Audio(URL.createObjectURL(cached));
+    if (chunks[chunkIdx]) {
+      chunks[chunkIdx].audio = audio;
+      chunks[chunkIdx].el.classList.add('cached');
+    }
+    await updateCacheBar();
+    return audio;
+  }
+
+  // 3. Fetch from API
+  const text = chunks[chunkIdx].text;
+  const blob = await fetchAudio(text);
+  await cachePut(chunkIdx, blob);
+  const audio = new Audio(URL.createObjectURL(blob));
+  if (chunks[chunkIdx]) {
+    chunks[chunkIdx].audio = audio;
+    chunks[chunkIdx].el.classList.add('cached');
+  }
+  await updateCacheBar();
+  renderChapters();
+  return audio;
+}
+
+/* ── Prefetch ── */
+function prefetchAhead(from) {
+  for (let i = from; i < Math.min(from + PREFETCH, chunks.length); i++) {
+    if (chunks[i] && !chunks[i].audio && !chunks[i].fetching) {
+      chunks[i].fetching = true;
+      fetchAudioCached(i)
+        .then(() => { chunks[i].fetching = false; })
+        .catch(() => { chunks[i].fetching = false; });
+    }
+  }
+}
+
+/* ── Playback ── */
+async function playFrom(idx) {
+  if (idx >= chunks.length) { onFinished(); return; }
+  currentChunk = idx;
+  updateProgress();
+  highlightChunk(idx);
+  updateActiveChapter();
+  setDot('loading');
+
+  let audio;
+  try {
+    audio = await fetchAudioCached(idx);
+  } catch (e) {
+    toast('Ошибка TTS: ' + e.message, true);
+    setDot('error');
+    playing = false;
+    $('btn-play').textContent = '▶';
+    return;
+  }
+
+  if (!playing) return;
+
+  setDot('playing');
+  currentAudio = audio;
+  try { currentAudio.currentTime = 0; } catch(e) {}
+  currentAudio.play();
+  prefetchAhead(idx + 1);
+
+  currentAudio.onended = () => { if (playing) playFrom(idx + 1); };
+  currentAudio.onerror = () => { if (playing) playFrom(idx + 1); };
+}
+
+function stopAll() {
+  playing = false;
+  if (currentAudio) {
+    try { currentAudio.pause(); } catch(e) {}
+    currentAudio = null;
+  }
+  setDot('');
+  $('btn-play').textContent = '▶';
+}
+
+function onFinished() {
+  playing = false;
+  setDot('');
+  $('btn-play').textContent = '▶';
+  currentChunk = 0;
+  updateProgress();
+  clearHighlights();
+  toast('Готово! Книга прочитана.');
+}
+
+function invalidateCache() {
+  // Only clears in-memory audio objects (voice/speed changed).
+  // IndexedDB cache is keyed by voice name, so changing voice auto-misses.
+  chunks.forEach(c => { c.audio = null; c.fetching = false; c.el.classList.remove('cached'); });
+  // Restore any cached entries for the new voice
+  restoreCacheForBook();
+}
+
+/* ── Controls ── */
+$('btn-play').addEventListener('click', () => {
+  if (playing) { stopAll(); }
+  else { playing = true; $('btn-play').textContent = '⏸'; playFrom(currentChunk); }
+});
+
+$('btn-stop').addEventListener('click', () => {
+  stopAll(); invalidateCache(); currentChunk = 0; updateProgress(); clearHighlights();
+});
+
+$('btn-rewind').addEventListener('click', () => {
+  const was = playing; stopAll(); invalidateCache(); currentChunk = 0;
+  updateProgress(); clearHighlights(); $('text-area').scrollTop = 0;
+  if (was) { playing = true; $('btn-play').textContent = '⏸'; playFrom(0); }
+});
+
+$('btn-prev').addEventListener('click', () => {
+  const was = playing; stopAll();
+  currentChunk = Math.max(0, currentChunk - 1);
+  updateProgress();
+  updateActiveChapter();
+  if (was) { playing = true; $('btn-play').textContent = '⏸'; playFrom(currentChunk); }
+  else highlightChunk(currentChunk);
+});
+
+$('btn-next').addEventListener('click', () => {
+  const was = playing; stopAll();
+  currentChunk = Math.min(chunks.length - 1, currentChunk + 1);
+  updateProgress();
+  updateActiveChapter();
+  if (was) { playing = true; $('btn-play').textContent = '⏸'; playFrom(currentChunk); }
+  else highlightChunk(currentChunk);
+});
+
+$('progress-track').addEventListener('click', e => {
+  if (!chunks.length) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const idx = Math.max(0, Math.min(Math.floor((e.clientX - rect.left) / rect.width * chunks.length), chunks.length - 1));
+  const was = playing; stopAll();
+  currentChunk = idx;
+  updateProgress();
+  if (was) { playing = true; $('btn-play').textContent = '⏸'; playFrom(idx); }
+  else highlightChunk(idx);
+});
+
+// API key management
+if (gcpApiKey) {
+  $('gcp-key-input').value = gcpApiKey;
+  $('key-status').textContent = '✓ ключ сохранён';
+  $('key-status').className = 'ok';
+}
+
+$('btn-save-key').addEventListener('click', () => {
+  const key = $('gcp-key-input').value.trim();
+  if (!key) { $('key-status').textContent = 'Введите ключ'; $('key-status').className = 'err'; return; }
+  gcpApiKey = key;
+  localStorage.setItem('gcp_tts_key', key);
+  $('key-status').textContent = '✓ сохранён';
+  $('key-status').className = 'ok';
+  invalidateCache();
+  toast('API-ключ сохранён!');
+});
+$('gcp-key-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-save-key').click(); });
+
+$('voice-select').addEventListener('change', invalidateCache);
+
+// Scroll FAB buttons
+document.getElementById('btn-scroll-end').addEventListener('click', () => {
+  $('text-area').scrollTo({ top: $('text-area').scrollHeight, behavior: 'smooth' });
+});
+document.getElementById('btn-scroll-top').addEventListener('click', () => {
+  $('text-area').scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+$('text-area').addEventListener('scroll', () => {
+  const ta = $('text-area');
+  const atBottom = ta.scrollHeight - ta.scrollTop - ta.clientHeight < 60;
+  const atTop = ta.scrollTop < 60;
+  const hasBook = chunks.length > 0;
+  document.getElementById('btn-scroll-end').classList.toggle('visible', !atBottom && hasBook);
+  document.getElementById('btn-scroll-top').classList.toggle('visible', !atTop && hasBook);
+});
+</script>
+</body>
+</html>
